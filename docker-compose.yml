@@ -1,0 +1,47 @@
+services:
+  asterisk:
+    build: ./asterisk
+    container_name: asterisk
+    hostname: asterisk
+    networks:
+      lab:
+        ipv4_address: 10.10.0.10
+    ports:
+      - "5060:5060/udp"
+      - "10000-10020:10000-10020/udp"
+    volumes:
+      - ./asterisk/config:/etc/asterisk
+    cap_add:
+      - NET_ADMIN
+
+  suricata:
+    image: jasonish/suricata:latest
+    container_name: suricata
+    network_mode: "service:asterisk"
+    depends_on:
+      - asterisk
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    volumes:
+      - ./suricata/rules:/var/lib/suricata/rules
+      - ./suricata/logs:/var/log/suricata
+    command: -i eth0 -S /var/lib/suricata/rules/voip.rules
+
+  attacker:
+    build: ./attacker
+    container_name: attacker
+    networks:
+      lab:
+        ipv4_address: 10.10.0.66
+    depends_on:
+      - asterisk
+    tty: true
+
+networks:
+  lab:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.10.0.0/24
