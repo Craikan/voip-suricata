@@ -1,5 +1,5 @@
 #!/bin/sh
-# Skenovani linek - hleda SIP zarizeni a platne ucty
+# Skenovani linek
 TARGET=10.10.0.10
 svmap $TARGET
-svwar -m INVITE -e 1000-1010 $TARGET
+svwar --force -m OPTIONS -e 1000-1100 udp://$TARGET:5060

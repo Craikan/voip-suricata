@@ -33,6 +33,8 @@ services:
   attacker:
     build: ./attacker
     container_name: attacker
+    volumes:
+      - ./attacker/scripts:/scripts
     networks:
       lab:
         ipv4_address: 10.10.0.66
