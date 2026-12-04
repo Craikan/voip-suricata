@@ -59,7 +59,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 20px}
     <h1>Detekce útoků na SIP ústřednu Asterisk pomocí IDS Suricata</h1>
     <p class="sub">Semestrální projekt &middot; VoIP I &middot; VŠB-TUO, Fakulta elektrotechniky a informatiky</p>
     <p class="sub">Autoři: Marek Hradil (HRA0312), Hana Klanicová (KLA0139)</p>
-    <span class="badge">Přidělená varianta: typ útoku — skenování linek / brute-force registrace / INVITE flood</span>
+    <span class="badge">Vlastní navržené téma · varianta: typ útoku — skenování linek / brute-force registrace / INVITE flood</span>
   </div>
 </header>
 
@@ -134,7 +134,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 20px}
 </section>
 
 <section id="reseni">
-  <h2>Podrobný popis řešení — konkrétně k přidělené variantě</h2>
+  <h2>Podrobný popis řešení — konkrétně k naší variantě</h2>
   <p>Jádrem projektu jsou tři vlastní pravidla Suricaty, každé pro jeden typ útoku z naší varianty. Všechna využívají SIP parser (klíčové slovo <code>sip.method</code>) a <code>detection_filter</code> se sledováním podle zdrojové IP (<code>track by_src</code>) — rozpoznávají tedy útok podle nadměrného počtu SIP požadavků dané metody z jedné adresy za časové okno.</p>
 
   <table>
