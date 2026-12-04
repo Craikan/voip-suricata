@@ -1,5 +1,4 @@
 #!/bin/sh
-# Skenovani linek
+# Skenovani linek a SIP portu
 TARGET=10.10.0.10
-svmap $TARGET
-svwar --force -m OPTIONS -e 1000-1100 udp://$TARGET:5060
+svmap -p5060-5260 $TARGET
