@@ -91,8 +91,8 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 20px}
 
 <section id="stav">
   <h2>Současný stav řešené problematiky</h2>
-  <p>Ochrana SIP ústředen se v praxi řeší na několika vrstvách: nástroj <code>fail2ban</code> nad logy Asterisku blokuje IP po opakovaných selháních, hraniční prvek SBC filtruje provoz na okraji sítě, TLS a SRTP chrání signalizaci a média, a síťové IDS/IPS sledují provoz na úrovni sítě.</p>
-  <p>Suricata od verze 5 obsahuje aplikační parser pro SIP. Umí tedy pracovat přímo se SIP metodami (OPTIONS, REGISTER, INVITE) a stavovými kódy odpovědí, nikoli jen s porty a objemem dat. To umožňuje psát detekční pravidla na úrovni protokolu — přesně to v projektu využíváme pomocí klíčového slova <code>sip.method</code>.</p>
+  <p>Ochrana SIP ústředen se v praxi řeší na několika vrstvách: nástroj <code>fail2ban</code> blokuje IP adresy po opakovaných neúspěšných pokusech, komunikace se šifruje, a síťové systémy detekce průniku (IDS/IPS) sledují provoz přímo v síti. Do této poslední vrstvy spadá i náš projekt.</p>
+  <p>Suricata umí rozpoznat protokol SIP, takže pracuje přímo se SIP metodami (OPTIONS, REGISTER, INVITE), ne jen s porty a objemem dat. Díky tomu lze psát detekční pravidla přímo na konkrétní SIP metodu — v projektu k tomu slouží klíčové slovo <code>sip.method</code>.</p>
   <p>Na straně útoku jsou běžně dostupné nástroje <span class="k">SIPVicious</span> (<code>svmap</code>, <code>svwar</code>, <code>svcrack</code>) pro skenování a hádání hesel a <span class="k">SIPp</span> pro generování SIP provozu. Používají je jak útočníci, tak penetrační testeři — v labu jimi jednotlivé útoky realizujeme.</p>
 </section>
 
@@ -130,7 +130,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 20px}
     <text x="700" y="162" fill="#9da7b3" font-size="10">odposlech eth0</text>
   </svg>
   </div>
-  <p>Klíčové je nastavení <code>network_mode: "service:asterisk"</code> u Suricaty. Suricata díky němu sdílí síťový jmenný prostor s Asteriskem a odposlouchává přímo jeho rozhraní <code>eth0</code> — vidí tedy každý SIP paket, který na ústřednu dorazí. Útočník a ústředna jsou dva samostatné kontejnery, takže provoz mezi nimi je reálný síťový provoz, ne lokální smyčka.</p>
+  <p>Klíčové je nastavení <code>network_mode: "service:asterisk"</code> u Suricaty — díky němu Suricata sleduje přímo síťové rozhraní Asterisku, takže vidí každý SIP paket, který na ústřednu dorazí. Útočník a ústředna jsou dva samostatné kontejnery, takže provoz mezi nimi je skutečný síťový provoz.</p>
 </section>
 
 <section id="reseni">
@@ -219,7 +219,7 @@ alert sip any any -&gt; any any (msg:"VoIP INVITE flood"; sip.method; \
   <h2>Vlastní názor na problematiku a možný přínos</h2>
   <ul>
     <li><b>Detekce není obrana.</b> Suricata útok rozpozná, ale sama ho nezastaví. Logickým pokračováním je přepnutí do IPS režimu (inline, drop) nebo napojení alertů na <code>fail2ban</code>, který útočníkovu IP automaticky zablokuje.</li>
-    <li><b>Zajímavé zjištění při brute-force.</b> Moderní Asterisk (pjsip) vrací <code>401 Unauthorized</code> stejně pro existující i neexistující účty, takže <code>svcrack</code> ani <code>svwar</code> nedokáží potvrdit platnost účtu — to je účinná ochrana proti enumeraci přímo na ústředně. Detekci to ale nebrání: IDS vidí objem pokusů bez ohledu na to, jak ústředna odpovídá.</li>
+    <li><b>Zajímavé zjištění při brute-force.</b> Asterisk vrací <code>401 Unauthorized</code> stejně pro existující i neexistující účty, takže <code>svcrack</code> ani <code>svwar</code> nepoznají, které linky doopravdy existují — to je účinná ochrana proti zjišťování platných účtů přímo na ústředně. Detekci to ale nebrání: IDS vidí počet pokusů bez ohledu na to, jak ústředna odpovídá.</li>
     <li><b>Ladění prahů.</b> Statické prahy je nutné nastavit podle reálného provozu. Na větším nasazení (např. trunk s mnoha registracemi) by příliš nízké prahy tvořily falešné poplachy.</li>
     <li><b>Přínos.</b> Výsledkem je jednoduchý, reprodukovatelný a přenositelný lab (jediný <code>docker-compose</code>), použitelný jako výukový nástroj i jako základ pro testování vlastních pravidel. Navazuje na mou bakalářskou práci o vzdálené správě pravidel Suricaty.</li>
   </ul>
