@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detekce útoků na SIP ústřednu Asterisk pomocí IDS Suricata</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --border:#30363d;
+  --ink:#e6edf3; --muted:#9da7b3; --green:#3fb950; --blue:#58a6ff; --amber:#d29922;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  line-height:1.65;font-size:16px}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+header{padding:48px 20px 32px;border-bottom:1px solid var(--border);background:
+  radial-gradient(1200px 300px at 50% -50px,rgba(63,185,80,.08),transparent)}
+.wrap{max-width:880px;margin:0 auto;padding:0 20px}
+h1{font-size:28px;line-height:1.3;margin:0 0 14px}
+.sub{color:var(--muted);font-size:15px;margin:2px 0}
+.badge{display:inline-block;margin-top:14px;padding:4px 12px;border:1px solid var(--green);
+  color:var(--green);border-radius:999px;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+nav{position:sticky;top:0;background:rgba(13,17,23,.92);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--border);z-index:10}
+nav .wrap{display:flex;flex-wrap:wrap;gap:16px;padding:12px 20px;font-size:13px}
+nav a{color:var(--muted)}
+nav a:hover{color:var(--ink);text-decoration:none}
+main{padding:8px 0 64px}
+section{padding:34px 0;border-bottom:1px solid var(--border)}
+section:last-child{border-bottom:none}
+h2{font-size:21px;margin:0 0 14px;padding-left:12px;border-left:3px solid var(--green)}
+h3{font-size:16px;margin:22px 0 8px;color:var(--ink)}
+p{margin:12px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;
+  background:#1f2630;padding:1px 6px;border-radius:5px;color:#c9d7e6}
+pre{background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  padding:14px 16px;overflow-x:auto;font-size:12.5px;line-height:1.5}
+pre code{background:none;padding:0;color:#c9d7e6}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel);color:var(--ink);font-weight:600}
+td code{font-size:12px}
+.lead{color:var(--muted);font-size:16px}
+.k{color:var(--green);font-weight:600}
+.note{background:rgba(210,153,34,.08);border:1px solid rgba(210,153,34,.35);
+  border-radius:8px;padding:12px 16px;margin:16px 0;font-size:14.5px}
+ul{margin:12px 0;padding-left:22px}
+li{margin:6px 0}
+.diagram{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px;margin:16px 0}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:28px 20px}
+.todo{color:var(--amber);font-family:ui-monospace,monospace;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Detekce útoků na SIP ústřednu Asterisk pomocí IDS Suricata</h1>
+    <p class="sub">Semestrální projekt &middot; VoIP I &middot; VŠB-TUO, Fakulta elektrotechniky a informatiky</p>
+    <p class="sub">Autoři: Marek Hradil (HRA0312), Hana Klanicová (KLA0139)</p>
+    <span class="badge">Přidělená varianta: typ útoku — skenování linek / brute-force registrace / INVITE flood</span>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#uvod">Úvod</a>
+  <a href="#stav">Současný stav</a>
+  <a href="#architektura">Architektura</a>
+  <a href="#reseni">Řešení k variantě</a>
+  <a href="#dukazy">Důkazový balíček</a>
+  <a href="#ukazka">Živá ukázka</a>
+  <a href="#nazor">Vlastní názor</a>
+  <a href="#zaver">Závěr</a>
+  <a href="#reference">Reference</a>
+</div></nav>
+
+<main><div class="wrap">
+
+<section id="uvod">
+  <h2>Úvod — popis tématu</h2>
+  <p class="lead">SIP ústředny vystavené do sítě jsou trvalým cílem automatizovaných útoků. Projekt staví izolovaný lab s ústřednou Asterisk a ukazuje, že síťové IDS Suricata dokáže pomocí vlastních pravidel tři typické útoky rozpoznat a odlišit od běžného provozu.</p>
+  <p>Zabýváme se třemi typy útoků na signalizační protokol SIP, které tvoří naši přidělenou variantu:</p>
+  <ul>
+    <li><span class="k">Skenování linek</span> — útočník zjišťuje, že na adrese běží SIP ústředna, její typ a verzi, a snaží se vyčíst platné linky (účty).</li>
+    <li><span class="k">Brute-force registrace</span> — útočník opakovaně zkouší hesla k nalezenému účtu a snaží se na něj zaregistrovat.</li>
+    <li><span class="k">INVITE flood</span> — útočník zahltí ústřednu velkým množstvím požadavků o sestavení hovoru a odepře tak službu legitimním uživatelům.</li>
+  </ul>
+  <p>Ke každému z těchto útoků navrhujeme jedno detekční pravidlo Suricaty a demonstrujeme jeho spuštění na reálném provozu.</p>
+</section>
+
+<section id="stav">
+  <h2>Současný stav řešené problematiky</h2>
+  <p>Ochrana SIP ústředen se v praxi řeší na několika vrstvách: nástroj <code>fail2ban</code> nad logy Asterisku blokuje IP po opakovaných selháních, hraniční prvek SBC filtruje provoz na okraji sítě, TLS a SRTP chrání signalizaci a média, a síťové IDS/IPS sledují provoz na úrovni sítě.</p>
+  <p>Suricata od verze 5 obsahuje aplikační parser pro SIP. Umí tedy pracovat přímo se SIP metodami (OPTIONS, REGISTER, INVITE) a stavovými kódy odpovědí, nikoli jen s porty a objemem dat. To umožňuje psát detekční pravidla na úrovni protokolu — přesně to v projektu využíváme pomocí klíčového slova <code>sip.method</code>.</p>
+  <p>Na straně útoku jsou běžně dostupné nástroje <span class="k">SIPVicious</span> (<code>svmap</code>, <code>svwar</code>, <code>svcrack</code>) pro skenování a hádání hesel a <span class="k">SIPp</span> pro generování SIP provozu. Používají je jak útočníci, tak penetrační testeři — v labu jimi jednotlivé útoky realizujeme.</p>
+</section>
+
+<section id="architektura">
+  <h2>Architektura labu</h2>
+  <p>Celý lab běží v Dockeru na jednom notebooku, v privátní síti <code>10.10.0.0/24</code>. Tvoří ho tři kontejnery:</p>
+  <div class="diagram">
+  <svg viewBox="0 0 820 260" xmlns="http://www.w3.org/2000/svg" width="100%" font-family="ui-monospace,Menlo,monospace">
+    <defs>
+      <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 Z" fill="#d29922"/>
+      </marker>
+    </defs>
+    <rect x="20" y="20" width="220" height="220" rx="10" fill="none" stroke="#30363d" stroke-dasharray="4 4"/>
+    <text x="30" y="40" fill="#9da7b3" font-size="11">síť lab 10.10.0.0/24</text>
+
+    <rect x="40" y="90" width="180" height="90" rx="8" fill="#161b22" stroke="#3fb950"/>
+    <text x="130" y="120" fill="#e6edf3" font-size="13" text-anchor="middle">attacker</text>
+    <text x="130" y="140" fill="#9da7b3" font-size="11" text-anchor="middle">10.10.0.66</text>
+    <text x="130" y="158" fill="#9da7b3" font-size="10" text-anchor="middle">svmap / svcrack / sipp</text>
+
+    <rect x="560" y="60" width="220" height="90" rx="8" fill="#161b22" stroke="#58a6ff"/>
+    <text x="670" y="90" fill="#e6edf3" font-size="13" text-anchor="middle">asterisk</text>
+    <text x="670" y="110" fill="#9da7b3" font-size="11" text-anchor="middle">10.10.0.10 : 5060/udp</text>
+    <text x="670" y="128" fill="#9da7b3" font-size="10" text-anchor="middle">účty 1001, 1002</text>
+
+    <rect x="560" y="165" width="220" height="70" rx="8" fill="#161b22" stroke="#d29922"/>
+    <text x="670" y="193" fill="#e6edf3" font-size="13" text-anchor="middle">suricata (IDS)</text>
+    <text x="670" y="212" fill="#9da7b3" font-size="10" text-anchor="middle">network_mode: service:asterisk</text>
+
+    <line x1="220" y1="120" x2="558" y2="105" stroke="#d29922" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="390" y="98" fill="#d29922" font-size="11" text-anchor="middle">SIP útoky</text>
+
+    <line x1="670" y1="150" x2="670" y2="165" stroke="#30363d" stroke-width="2"/>
+    <text x="700" y="162" fill="#9da7b3" font-size="10">odposlech eth0</text>
+  </svg>
+  </div>
+  <p>Klíčové je nastavení <code>network_mode: "service:asterisk"</code> u Suricaty. Suricata díky němu sdílí síťový jmenný prostor s Asteriskem a odposlouchává přímo jeho rozhraní <code>eth0</code> — vidí tedy každý SIP paket, který na ústřednu dorazí. Útočník a ústředna jsou dva samostatné kontejnery, takže provoz mezi nimi je reálný síťový provoz, ne lokální smyčka.</p>
+</section>
+
+<section id="reseni">
+  <h2>Podrobný popis řešení — konkrétně k přidělené variantě</h2>
+  <p>Jádrem projektu jsou tři vlastní pravidla Suricaty, každé pro jeden typ útoku z naší varianty. Všechna využívají SIP parser (klíčové slovo <code>sip.method</code>) a <code>detection_filter</code> se sledováním podle zdrojové IP (<code>track by_src</code>) — rozpoznávají tedy útok podle nadměrného počtu SIP požadavků dané metody z jedné adresy za časové okno.</p>
+
+  <table>
+    <tr><th>Útok</th><th>Nástroj</th><th>SIP metoda</th><th>Pravidlo (sid)</th><th>Práh</th></tr>
+    <tr><td>Skenování linek</td><td><code>svmap</code></td><td>OPTIONS</td><td>1000001</td><td>20 / 5 s</td></tr>
+    <tr><td>Brute-force registrace</td><td><code>svcrack</code></td><td>REGISTER</td><td>1000002</td><td>20 / 10 s</td></tr>
+    <tr><td>INVITE flood</td><td><code>sipp</code></td><td>INVITE</td><td>1000003</td><td>50 / 1 s</td></tr>
+  </table>
+
+  <h3>Detekční pravidla (soubor <code>suricata/rules/voip.rules</code>)</h3>
+  <pre><code>alert sip any any -&gt; any any (msg:"VoIP sken linek (OPTIONS)"; sip.method; \
+  content:"OPTIONS"; nocase; detection_filter:track by_src, count 20, seconds 5; \
+  sid:1000001; rev:1;)
+
+alert sip any any -&gt; any any (msg:"VoIP brute-force registrace (REGISTER)"; sip.method; \
+  content:"REGISTER"; nocase; detection_filter:track by_src, count 20, seconds 10; \
+  sid:1000002; rev:1;)
+
+alert sip any any -&gt; any any (msg:"VoIP INVITE flood"; sip.method; \
+  content:"INVITE"; nocase; detection_filter:track by_src, count 50, seconds 1; \
+  sid:1000003; rev:1;)</code></pre>
+
+  <h3>Jak jednotlivé útoky probíhají</h3>
+  <p><span class="k">Skenování linek.</span> <code>svmap</code> nejprve ústřednu identifikuje (vrátí typ a verzi Asterisku). Sken je rozšířen o průjezd rozsahu portů (<code>svmap -p5060-5260</code>), který na ústřednu pošle stovky OPTIONS požadavků. Pravidlo 1000001 je zachytí podle počtu OPTIONS z jedné IP.</p>
+  <p><span class="k">Brute-force registrace.</span> <code>svcrack</code> opakovaně posílá REGISTER pro účet 1001 a zkouší hesla ze slovníku. Každý pokus je jeden REGISTER požadavek; jejich počet z jedné IP překročí práh a spustí pravidlo 1000002.</p>
+  <p><span class="k">INVITE flood.</span> <code>sipp</code> generuje 2000 požadavků INVITE na účet 1002 rychlostí 100 hovorů/s. Takto vysoká frekvence INVITE z jedné IP je zachycena pravidlem 1000003.</p>
+
+  <h3>Zdůvodnění prahů</h3>
+  <p>Prahy jsou nastaveny tak, aby je běžný provoz nepřekročil. Legitimní telefon posílá REGISTER řádově jednou za desítky sekund a OPTIONS jako keep-alive v podobném intervalu — desítky zpráv za několik sekund z jedné IP tedy znamenají automatizovaný nástroj, ne člověka. U INVITE flood je práh 50 hovorů za sekundu hluboko nad tím, co vytočí reálný uživatel, ale odpovídá tomu, co generuje <code>sipp</code>. Běžný testovací hovor mezi účty 1001 a 1002 proto žádné pravidlo nespustí.</p>
+</section>
+
+<section id="dukazy">
+  <h2>Důkazový balíček</h2>
+  <p>Všechny důkazy jsou k variantě (SIP útoky na Asterisk), zachycené z reálného běhu labu. Útočník <code>10.10.0.66</code> → ústředna <code>10.10.0.10</code>.</p>
+
+  <table>
+    <tr><th>Útok</th><th>SIP požadavky</th><th>Alertů v eve.json</th><th>Záznam (pcap)</th><th>Alerty</th></tr>
+    <tr><td>Sken linek</td><td>~386 OPTIONS</td><td>362</td><td><a href="evidence/scan.pcap">scan.pcap</a></td><td><a href="evidence/alerts_scan.json">alerts_scan.json</a></td></tr>
+    <tr><td>Brute-force</td><td>série REGISTER</td><td>12</td><td><a href="evidence/bruteforce.pcap">bruteforce.pcap</a></td><td><a href="evidence/alerts_bruteforce.json">alerts_bruteforce.json</a></td></tr>
+    <tr><td>INVITE flood</td><td>2000 INVITE (100/s)</td><td>1998</td><td><a href="evidence/flood.pcap">flood.pcap</a></td><td><a href="evidence/alerts_flood.json">alerts_flood.json</a></td></tr>
+  </table>
+  <p>Soubory <code>.pcap</code> lze otevřít ve Wiresharku s filtrem <code>sip</code>. Soubory <code>alerts_*.json</code> jsou řádky z <code>/var/log/suricata/eve.json</code>, kde <code>event_type</code> je <code>alert</code>.</p>
+
+  <h3>Ukázka alertu — INVITE flood (sid 1000003)</h3>
+  <pre><code>{"timestamp":"2026-12-04T15:31:40.849767+0000","event_type":"alert",
+ "src_ip":"10.10.0.66","dest_ip":"10.10.0.10","dest_port":5060,"proto":"UDP",
+ "alert":{"signature_id":1000003,"signature":"VoIP INVITE flood","severity":3},
+ "sip":{"method":"INVITE","uri":"sip:1002@10.10.0.10:5060",
+        "request_line":"INVITE sip:1002@10.10.0.10:5060 SIP/2.0"},
+ "app_proto":"sip","direction":"to_server"}</code></pre>
+
+  <h3>Ukázka alertu — sken linek (sid 1000001)</h3>
+  <pre><code>{"timestamp":"2026-12-04T15:29:58.333197+0000","event_type":"alert",
+ "src_ip":"10.10.0.66","dest_ip":"10.10.0.10","proto":"UDP",
+ "alert":{"signature_id":1000001,"signature":"VoIP sken linek (OPTIONS)","severity":3},
+ "sip":{"method":"OPTIONS","uri":"sip:100@10.10.0.10"},"app_proto":"sip"}</code></pre>
+
+  <h3>Zdrojový kód a historie</h3>
+  <p>Kompletní zdrojový kód (docker-compose, konfigurace Asterisku, pravidla Suricaty, útočné skripty i sběr důkazů) je v git repozitáři s postupnou historií commitů:</p>
+  <p>&rarr; <a href="https://github.com/Craikan/voip-projekt">github.com/Craikan/voip-projekt</a> <span class="todo">(ověř odkaz)</span></p>
+
+  <h3>Demo video (2–3 min)</h3>
+  <p>&rarr; <span class="todo">[DOPLŇ odkaz na demo video]</span></p>
+</section>
+
+<section id="ukazka">
+  <h2>Živá ukázka</h2>
+  <p>Lab se spustí jedním příkazem a útoky se pouštějí naživo z kontejneru útočníka. Postup ukázky:</p>
+  <ol>
+    <li>Spuštění labu: <code>docker compose up -d</code>, kontrola <code>docker compose ps</code> (tři běžící kontejnery).</li>
+    <li>V jednom okně běží sledování alertů: <code>tail -f suricata/logs/eve.json | grep --line-buffered signature</code>.</li>
+    <li>Ve druhém okně se pouští jednotlivé útoky (<code>scan.sh</code>, <code>bruteforce.sh</code>, <code>flood.sh</code>) — na obrazovce naživo naskakují příslušné alerty.</li>
+    <li>Normální stav: testovací hovor mezi 1001 a 1002 žádný alert nespustí — tím se ukáže odlišení útoku od běžného provozu.</li>
+    <li>Doplňkově: otevření některého <code>.pcap</code> ve Wiresharku s filtrem <code>sip</code>.</li>
+  </ol>
+</section>
+
+<section id="nazor">
+  <h2>Vlastní názor na problematiku a možný přínos</h2>
+  <ul>
+    <li><b>Detekce není obrana.</b> Suricata útok rozpozná, ale sama ho nezastaví. Logickým pokračováním je přepnutí do IPS režimu (inline, drop) nebo napojení alertů na <code>fail2ban</code>, který útočníkovu IP automaticky zablokuje.</li>
+    <li><b>Zajímavé zjištění při brute-force.</b> Moderní Asterisk (pjsip) vrací <code>401 Unauthorized</code> stejně pro existující i neexistující účty, takže <code>svcrack</code> ani <code>svwar</code> nedokáží potvrdit platnost účtu — to je účinná ochrana proti enumeraci přímo na ústředně. Detekci to ale nebrání: IDS vidí objem pokusů bez ohledu na to, jak ústředna odpovídá.</li>
+    <li><b>Ladění prahů.</b> Statické prahy je nutné nastavit podle reálného provozu. Na větším nasazení (např. trunk s mnoha registracemi) by příliš nízké prahy tvořily falešné poplachy.</li>
+    <li><b>Přínos.</b> Výsledkem je jednoduchý, reprodukovatelný a přenositelný lab (jediný <code>docker-compose</code>), použitelný jako výukový nástroj i jako základ pro testování vlastních pravidel. Navazuje na mou bakalářskou práci o vzdálené správě pravidel Suricaty.</li>
+  </ul>
+</section>
+
+<section id="zaver">
+  <h2>Závěr</h2>
+  <p>Projekt ukazuje funkční detekci tří typů SIP útoků — skenování linek, brute-force registrace a INVITE flood — pomocí vlastních pravidel Suricaty v izolovaném labu. Ke každému útoku existuje jedno pravidlo, zdůvodněný práh a zachycený důkaz (pcap i alert v eve.json). Celý lab je postavený v Dockeru a je plně reprodukovatelný na jednom počítači.</p>
+</section>
+
+<section id="reference">
+  <h2>Reference</h2>
+  <ul>
+    <li>Asterisk — dokumentace: <a href="https://docs.asterisk.org">docs.asterisk.org</a></li>
+    <li>Suricata — dokumentace: <a href="https://docs.suricata.io">docs.suricata.io</a></li>
+    <li>SIPVicious: <a href="https://github.com/EnableSecurity/sipvicious">github.com/EnableSecurity/sipvicious</a></li>
+    <li>SIPp: <a href="https://sipp.readthedocs.io">sipp.readthedocs.io</a></li>
+    <li>RFC 3261 — SIP: Session Initiation Protocol</li>
+  </ul>
+</section>
+
+</div></main>
+
+<footer>VoIP I &middot; VŠB-TUO FEI &middot; 2026 &middot; Marek Hradil, Hana Klanicová</footer>
+</body>
+</html>
